@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Dashboard</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+    <div class="dashboard-container">
+        <h1>Welcome to Dashboard</h1>
+        <p>You are now logged in!</p>
+        
+        <!-- Logout form with CSRF protection -->
+        <form th:action="@{/logout}" method="post">
+            <!-- CSRF token is automatically included by Thymeleaf -->
+            <button type="submit" class="logout-button">Logout</button>
+        </form>
+        
+        <!-- Example of AJAX request with CSRF -->
+        <button onclick="makeSecureRequest()">Make Secure AJAX Request</button>
+        <div id="response-container"></div>
+    </div>
+    
+    <script src="/js/security.js"></script>
+    <script>
+        function makeSecureRequest() {
+            fetch('/api/secure-data', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                    // CSRF header is added automatically by our security.js
+                },
+                body: JSON.stringify({ test: 'data' })
+            })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('response-container').textContent = 
+                    JSON.stringify(data, null, 2);
+            });
+        }
+    </script>
+</body>
+</html>
