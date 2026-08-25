@@ -1,6 +1,6 @@
-package home.springproject1.security.filter;
+package home.securityrbacsession.security.filter;
 
-import home.springproject1.security.util.ClientIpResolver;
+import home.securityrbacsession.security.util.ClientIpResolver;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

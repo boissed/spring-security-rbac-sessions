@@ -1,4 +1,4 @@
-package home.springproject1.security.util;
+package home.securityrbacsession.security.util;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;

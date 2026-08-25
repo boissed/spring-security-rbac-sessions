@@ -1,6 +1,6 @@
-package home.springproject1.config;
+package home.securityrbacsession.config;
 
-import home.springproject1.security.evaluator.CustomPermissionEvaluator;
+import home.securityrbacsession.security.evaluator.CustomPermissionEvaluator;
 import org.jooq.DSLContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

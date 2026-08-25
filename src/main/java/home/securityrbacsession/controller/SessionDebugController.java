@@ -1,4 +1,4 @@
-package home.springproject1.controller;
+package home.securityrbacsession.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -130,17 +130,17 @@ public class SessionDebugController {
     }
 
     private void extractUserDetailsFromPrincipal(Object principal, Map<String, Object> userDetails) {
-        if (principal instanceof home.springproject1.security.oauth2.CustomOidcUser) {
-            extractCustomOidcUserDetails((home.springproject1.security.oauth2.CustomOidcUser) principal, userDetails);
-        } else if (principal instanceof home.springproject1.security.oauth2.CustomOAuth2User) {
-            extractCustomOAuth2UserDetails((home.springproject1.security.oauth2.CustomOAuth2User) principal, userDetails);
+        if (principal instanceof home.securityrbacsession.security.oauth2.CustomOidcUser) {
+            extractCustomOidcUserDetails((home.securityrbacsession.security.oauth2.CustomOidcUser) principal, userDetails);
+        } else if (principal instanceof home.securityrbacsession.security.oauth2.CustomOAuth2User) {
+            extractCustomOAuth2UserDetails((home.securityrbacsession.security.oauth2.CustomOAuth2User) principal, userDetails);
         } else {
             userDetails.put("userType", principal.getClass().getSimpleName());
             userDetails.put("principalString", principal.toString());
         }
     }
 
-    private void extractCustomOidcUserDetails(home.springproject1.security.oauth2.CustomOidcUser customUser, Map<String, Object> userDetails) {
+    private void extractCustomOidcUserDetails(home.securityrbacsession.security.oauth2.CustomOidcUser customUser, Map<String, Object> userDetails) {
         userDetails.put("userType", "CustomOidcUser");
         addBasicUserInfo(customUser, userDetails);
         addAuthorities(customUser, userDetails);
@@ -148,7 +148,7 @@ public class SessionDebugController {
         addOidcSpecificInfo(customUser, userDetails);
     }
 
-    private void extractCustomOAuth2UserDetails(home.springproject1.security.oauth2.CustomOAuth2User customUser, Map<String, Object> userDetails) {
+    private void extractCustomOAuth2UserDetails(home.securityrbacsession.security.oauth2.CustomOAuth2User customUser, Map<String, Object> userDetails) {
         userDetails.put("userType", "CustomOAuth2User");
         addBasicUserInfo(customUser, userDetails);
         addAuthorities(customUser, userDetails);
@@ -203,7 +203,7 @@ public class SessionDebugController {
         }
     }
 
-    private void addOidcSpecificInfo(home.springproject1.security.oauth2.CustomOidcUser customUser, Map<String, Object> userDetails) {
+    private void addOidcSpecificInfo(home.securityrbacsession.security.oauth2.CustomOidcUser customUser, Map<String, Object> userDetails) {
         if (customUser.getIdToken() != null) {
             userDetails.put("hasIdToken", true);
             userDetails.put("idTokenIssuer", customUser.getIdToken().getIssuer());

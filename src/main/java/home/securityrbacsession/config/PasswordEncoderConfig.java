@@ -1,4 +1,4 @@
-package home.springproject1.config;
+package home.securityrbacsession.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

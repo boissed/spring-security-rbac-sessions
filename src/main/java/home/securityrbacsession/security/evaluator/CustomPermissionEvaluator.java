@@ -1,4 +1,4 @@
-package home.springproject1.security.evaluator;
+package home.securityrbacsession.security.evaluator;
 
 import org.jooq.DSLContext;
 import org.springframework.security.access.PermissionEvaluator;

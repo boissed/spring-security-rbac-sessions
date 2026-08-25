@@ -1,11 +1,11 @@
-package home.springproject1.config;
+package home.securityrbacsession.config;
 
 import home.generated.jooq.tables.records.UsersRecord;
-import home.springproject1.security.filter.IpValidationFilter;
-import home.springproject1.security.oauth2.CustomOAuth2User;
-import home.springproject1.security.oauth2.CustomOidcUser;
-import home.springproject1.security.util.ClientIpResolver;
-import home.springproject1.service.UserService;
+import home.securityrbacsession.security.filter.IpValidationFilter;
+import home.securityrbacsession.security.oauth2.CustomOAuth2User;
+import home.securityrbacsession.security.oauth2.CustomOidcUser;
+import home.securityrbacsession.security.util.ClientIpResolver;
+import home.securityrbacsession.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.context.ApplicationListener;

@@ -1,7 +1,6 @@
 
-package home.springproject1.service;
+package home.securityrbacsession.service;
 
-import org.jooq.DSLContext;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;

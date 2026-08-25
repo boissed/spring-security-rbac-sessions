@@ -1,4 +1,4 @@
-package home.springproject1.repository;
+package home.securityrbacsession.repository;
 
 import static home.generated.jooq.tables.Users.USERS;
 import static home.generated.jooq.tables.Roles.ROLES;

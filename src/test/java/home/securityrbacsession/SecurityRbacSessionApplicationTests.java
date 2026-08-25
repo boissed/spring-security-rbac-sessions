@@ -1,10 +1,10 @@
-package home.springproject1;
+package home.securityrbacsession;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class SpringProject1ApplicationTests {
+class SecurityRbacSessionApplicationTests {
 
     @Test
     void contextLoads() {

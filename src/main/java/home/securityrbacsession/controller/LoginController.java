@@ -1,4 +1,4 @@
-package home.springproject1.controller;
+package home.securityrbacsession.controller;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;

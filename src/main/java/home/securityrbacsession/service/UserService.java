@@ -1,7 +1,7 @@
-package home.springproject1.service;
+package home.securityrbacsession.service;
 
 import home.generated.jooq.tables.records.UsersRecord;
-import home.springproject1.repository.UserRepository;
+import home.securityrbacsession.repository.UserRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;

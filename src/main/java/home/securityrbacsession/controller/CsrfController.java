@@ -1,4 +1,4 @@
-package home.springproject1.controller;
+package home.securityrbacsession.controller;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;

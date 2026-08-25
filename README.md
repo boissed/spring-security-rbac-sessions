@@ -1,4 +1,4 @@
-# Spring Project 1
+# Spring Security RBAC Sessions
 
 A secure Spring Boot application demonstrating advanced security features including custom authentication, OAuth2 integration with Google, JDBC-based session management, IP validation, and fine-grained permission control using JOOQ.
 
@@ -136,7 +136,7 @@ The application will start on
 http://localhost:8080
 
 To Login:<br>
-username: admin@example.com // or any other user email in table users<br> 
+username: admin@example.com // or any other user email in table users <br> 
 password: password
 
 
@@ -261,7 +261,7 @@ This project is intended for educational and demonstration purposes.
 
 ## Contributors
 
-Development team at `home.springproject1`
+Development team at `home.securityrbacsession`
 
 ---
 
