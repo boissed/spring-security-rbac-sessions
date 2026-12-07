@@ -1,268 +1,321 @@
-# Spring Security RBAC Sessions
+# Enterprise Spring Security: RBAC, OAuth2/OIDC & Distributed Sessions
 
-A secure Spring Boot application demonstrating advanced security features including custom authentication, OAuth2 integration with Google, JDBC-based session management, IP validation, and fine-grained permission control using JOOQ.
+[![Java 17](https://img.shields.io/badge/Java-17-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://openjdk.org/projects/jdk/17/)
+[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.3.4-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![Spring Security](https://img.shields.io/badge/Spring_Security-6.x-6DB33F?style=for-the-badge&logo=springsecurity&logoColor=white)](https://spring.io/projects/spring-security)
+[![jOOQ](https://img.shields.io/badge/jOOQ-Type_Safe_SQL-3D596D?style=for-the-badge)](https://www.jooq.org/)
+[![MariaDB](https://img.shields.io/badge/MariaDB-10.5+-003545?style=for-the-badge&logo=mariadb&logoColor=white)](https://mariadb.org/)
+[![OAuth2 / OIDC](https://img.shields.io/badge/OAuth2_/_OIDC-Google_Identity-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://developers.google.com/identity)
 
-## Project Description
+A production-grade reference architecture demonstrating advanced Spring Security patterns: dual-flow authentication (Form + Google OAuth2/OIDC) with automatic JIT user provisioning, distributed JDBC-backed session management with concurrent limits, active IP anti-hijacking validation, and fine-grained Role-Based Access Control (RBAC) with user permission overrides using type-safe **jOOQ** queries.
 
-This application is a comprehensive Spring Security demonstration project that implements:
+---
 
-- Form-based authentication with custom login
-- OAuth2/OpenID Connect integration (Google)
-- JDBC session management with Spring Session
-- IP-based session validation to prevent session hijacking
-- Role-Based Access Control (RBAC) with custom permission evaluation
-- CSRF protection for secure API endpoints
-- JOOQ for type-safe database operations
-- Thymeleaf templates for server-side rendering
+## Table of Contents
 
-## Tech Stack
+- [Key Technical Highlights](#key-technical-highlights)
+- [System Architecture & Security Flows](#system-architecture--security-flows)
+  - [1. Dual Authentication & User Sync Flow](#1-dual-authentication--user-sync-flow)
+  - [2. IP Validation & Session Hijacking Defense](#2-ip-validation--session-hijacking-defense)
+  - [3. Hierarchical Permission Evaluation](#3-hierarchical-permission-evaluation)
+- [Database Schema & RBAC Design](#database-schema--rbac-design)
+- [Project Directory Structure](#project-directory-structure)
+- [Tech Stack & Tooling](#tech-stack--tooling)
+- [API & Endpoint Specification](#api--endpoint-specification)
+- [Getting Started](#getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Database Setup](#database-setup)
+  - [Application Configuration](#application-configuration)
+  - [Build and Run](#build-and-run)
+- [Production Readiness Checklist](#production-readiness-checklist)
 
-### Core Technologies
+---
 
-- **Java**: 17 (Jakarta EE)
-- **Spring Boot**: 3.3.4
-- **Build Tool**: Maven
+## Key Technical Highlights
 
-### Key Dependencies
+- **Dual Authentication Strategy (Form & OIDC/OAuth2):** Unified security pipeline supporting local BCrypt-hashed credentials via `CustomUserDetailsService` and external Google OAuth2/OpenID Connect. Local user accounts and default role mappings (`ROLE_USER`, `ROLE_OAUTH2_USER`) are provisioned just-in-time upon social login.
+- **Distributed Session Architecture:** Persistent, database-backed HTTP sessions managed via **Spring Session JDBC** (`SPRING_SESSION`), enabling seamless horizontal scaling, fault tolerance across server restarts, and strict concurrent session enforcement (max 2 active sessions per user).
+- **Anti-Session Hijacking with Proxy-Aware IP Binding:** Custom `IpValidationFilter` and `ClientIpResolver` inspect upstream headers (`X-Forwarded-For`, `X-Real-IP`, `Proxy-Client-IP`, `WL-Proxy-Client-IP`) to detect mid-session client IP mutations and immediately invalidate compromised sessions.
+- **Fine-Grained RBAC & Dynamic Permission Overrides:** Implements Spring Security's `PermissionEvaluator` via `CustomPermissionEvaluator`, using type-safe **jOOQ** queries to resolve both role-inherited permissions (`role_permissions`) and explicit user-level grants/overrides (`user_permissions`).
+- **Comprehensive CSRF & Security Headers:** Cookie-based CSRF protection (`CookieCsrfTokenRepository`), automatic AJAX token injection, strict Content Security Policy (CSP), and `X-Frame-Options: DENY` clickjacking mitigation.
 
-- Spring Boot Starter Web
-- Spring Boot Starter Security
-- Spring Boot Starter OAuth2 Client
-- Spring Session JDBC
-- Spring Boot Starter JOOQ
-- Spring Boot Starter Thymeleaf
-- MariaDB JDBC Driver 3.3.3
-- Spring Boot Starter Actuator
+---
 
-### Database
+## System Architecture & Security Flows
 
-- **MariaDB** - Primary database (compatible with MySQL)
+### 1. Dual Authentication & User Sync Flow
 
-## Prerequisites
+```
+   [ Local User ]                      [ Google OIDC User ]
+         |                                      |
+         v                                      v
+  POST /login                            GET /oauth2/authorization/google
+         |                                      |
+  CustomUserDetailsService                      v
+         |                               Google Identity Provider
+         v                                      |
+  jOOQ: Query USERS & ROLES                     v
+         |                               CustomOidcUserService / CustomOAuth2UserService
+         |                                      |
+         |                               jOOQ: findOrCreateUser() + assign default roles
+         \____________________   ______________/
+                              \ /
+                               v
+                  Authentication Success Handler
+                               |
+               1. Create Spring Session in MariaDB
+               2. ClientIpResolver -> Bind IP to Session
+               3. Redirect to /dashboard
+```
 
-Before running this application, ensure you have:
+---
 
-1. **Java Development Kit (JDK) 17** or higher
-2. **Apache Maven 3.6+** (or use the included Maven wrapper)
-3. **MariaDB 10.5+** (or MySQL 8.0+)
-4. **Google Cloud Console Account** (for OAuth2 credentials)
+### 2. IP Validation & Session Hijacking Defense
 
-## Configuration
+Every incoming HTTP request passes through `IpValidationFilter` prior to standard authentication filters:
 
-### Database Setup
+```
+Incoming Request ──> [ IpValidationFilter ]
+                             │
+                  Session has "clientIp"?
+                   ├── No  ──> Pass through (Continue filter chain)
+                   └── Yes ──> Extract current IP from headers (X-Forwarded-For, etc.)
+                                    │
+                               IPs Match?
+                                ├── Yes ──> Pass through
+                                └── No  ──> Session.invalidate() 
+                                            Redirect to /login?invalid
+```
 
-Create the database and user:
+---
+
+### 3. Hierarchical Permission Evaluation
+
+Method security expressions like `@PreAuthorize("hasPermission(#id, 'DOCUMENT', 'READ')")` delegate to `CustomPermissionEvaluator`:
+
+```
+Method Invocation ──> CustomPermissionEvaluator.hasPermission()
+                              │
+                    Query 1: Role-Based Grant
+                    SELECT COUNT(*) FROM users u
+                    JOIN user_roles ur ON ...
+                    JOIN role_permissions rp ON ...
+                    JOIN permissions p ON ...
+                    WHERE u.username = :user AND p.name = 'DOCUMENT_READ'
+                              │
+                    Found? ── Yes ──> [ Access Granted ]
+                              │ No
+                    Query 2: Direct User-Specific Override
+                    SELECT COUNT(*) FROM users u
+                    JOIN user_permissions up ON ...
+                    JOIN permissions p ON ...
+                    WHERE u.username = :user AND p.name = 'DOCUMENT_READ' AND up.granted = true
+                              │
+                    Found? ── Yes ──> [ Access Granted ]
+                           └── No  ──> [ Access Denied (403) ]
+```
+
+---
+
+## Database Schema & RBAC Design
+
+The RBAC domain model is implemented in relational SQL and queried with type-safety using jOOQ:
 
 ```sql
 CREATE DATABASE spring_db_dev;
-CREATE USER 'spring_user'@'localhost' IDENTIFIED BY 'your_password';
-GRANT ALL PRIVILEGES ON spring_db_dev.* TO 'spring_user'@'localhost';
-FLUSH PRIVILEGES;
-```
+USE spring_db_dev;
 
-Create required tables:
-
-```sql
+-- Users Table
 CREATE TABLE users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(50) UNIQUE NOT NULL,
     email VARCHAR(100) UNIQUE NOT NULL,
     password VARCHAR(255) NOT NULL,
-    active BOOLEAN DEFAULT TRUE
+    active TINYINT(1) DEFAULT 1
 );
 
+-- Roles Table (e.g., ROLE_USER, ROLE_ADMIN, ROLE_OAUTH2_USER)
 CREATE TABLE roles (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(50) UNIQUE NOT NULL
 );
 
+-- User-Role Mapping (Many-to-Many)
 CREATE TABLE user_roles (
     user_id INT NOT NULL,
     role_id INT NOT NULL,
     PRIMARY KEY (user_id, role_id),
-    FOREIGN KEY (user_id) REFERENCES users(id),
-    FOREIGN KEY (role_id) REFERENCES roles(id)
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE
 );
 
+-- Fine-grained Permissions (e.g., USER_READ, REPORT_EXPORT, DOCUMENT_WRITE)
 CREATE TABLE permissions (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) UNIQUE NOT NULL
 );
 
+-- Role-Permission Mapping
 CREATE TABLE role_permissions (
     role_id INT NOT NULL,
     permission_id INT NOT NULL,
     PRIMARY KEY (role_id, permission_id),
-    FOREIGN KEY (role_id) REFERENCES roles(id),
-    FOREIGN KEY (permission_id) REFERENCES permissions(id)
+    FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE,
+    FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE
 );
 
+-- User-Specific Permission Overrides (Enables explicit user grants)
 CREATE TABLE user_permissions (
     user_id INT NOT NULL,
     permission_id INT NOT NULL,
     granted BOOLEAN DEFAULT TRUE,
     PRIMARY KEY (user_id, permission_id),
-    FOREIGN KEY (user_id) REFERENCES users(id),
-    FOREIGN KEY (permission_id) REFERENCES permissions(id)
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE
 );
 ```
 
-Getting Started and Endpoints
-
-## Getting Started
-
-### Build the Application
-
-Using Maven wrapper (recommended):
-
-```bash
-./mvnw clean install
-```
-
-Or with system Maven:
-`mvn clean install`
-
-### Run the Application
-Using Maven wrapper:
-`./mvnw spring-boot:run`
-
-Or with system Maven:
-`mvn spring-boot:run`
-
-Alternatively, run the JAR directly:
-`java -jar target/spring-project-1-0.0.1-SNAPSHOT.jar`
-
-The application will start on
-http://localhost:8080
-
-To Login:<br>
-username: admin@example.com // or any other user email in table users <br> 
-password: password
-
-
-
-## API Endpoints
-
-### Public Endpoints
-
-- **GET** `/` - Redirects to login page
-- **GET** `/login` - Login page (form & OAuth2)
-- **GET** `/login-error` - Login error page
-
-### Protected Endpoints
-
-- **GET** `/dashboard` - User dashboard (requires authentication)
-- **GET** `/csrf` - Get CSRF token JSON (requires authentication)
-- **POST** `/api/secure-data` - Secure API endpoint (requires authentication + CSRF)
-
-### Actuator Endpoints (Development Only)
-
-- `/actuator/health` - Application health status
-- `/actuator/beans` - All Spring beans
-- `/actuator/sessions` - Active sessions
-- `/actuator/configprops` - Configuration properties
-
-**Warning**: Disable actuator endpoints in production or secure them appropriately.
-
-## Security Features
-
-### 1. Multi-Factor Authentication Support
-
-- Form-based login with username/password
-- OAuth2/OIDC via Google
-
-### 2. Session Security
-
-- **JDBC-backed sessions** (survives application restarts)
-- **IP validation filter** (prevents session hijacking)
-- Configurable session timeout (30 minutes default)
-
-### 3. CSRF Protection
-
-- Enabled for all state-changing operations
-- Token available via `/csrf` endpoint
-
-### 4. Fine-Grained Permissions
-
-- Role-based access control (RBAC)
-- Custom permission evaluator for resource-level access
-- User-specific permission overrides
-
-### 5. Password Security
-
-- BCrypt password encoding
-- Configurable password encoder strength
-
-## Development
-
-### Enable Debug Logging
-
-For detailed security logs during development:
-
-```properties
-logging.level.org.springframework.security=DEBUG
-logging.level.org.springframework.security.web.FilterChainProxy=TRACE
-```
-
-### Testing Authentication
-**Form Login:**
-`curl -X POST http://localhost:8080/login -d "username=testuser&password=testpass" -c cookies.txt`
-
-**Access Protected Endpoint:**
-`curl http://localhost:8080/dashboard -b cookies.txt`
-
-**Get CSRF Token:**
-`curl http://localhost:8080/csrf -b cookies.txt`
-
-## Production Considerations
-
-1. **Disable Actuator** or restrict access:
-   ```properties
-   management.endpoints.web.exposure.include=health,info
-   ```
-
-2. **Use HTTPS** in production:
-   ```properties
-   server.ssl.enabled=true
-   server.ssl.key-store=classpath:keystore.p12
-   server.ssl.key-store-password=YOUR_KEYSTORE_PASSWORD
-   ```
-
-3. **Externalize secrets** using environment variables or secret management services
-
-4. **Configure session persistence** with connection pooling for production databases
-
-5. **Adjust logging levels**:
-   ```properties
-   logging.level.org.springframework.security=WARN
-   ```
-
-## Troubleshooting
-
-### Table 'SPRING_SESSION' doesn't exist
-
-**Solution**: Set `spring.session.jdbc.initialize-schema=always` for the first run.
-
-### OAuth2 redirect fails
-
-**Solution**: Verify redirect URI matches Google Cloud Console configuration exactly.
-
-### Session lost after application restart
-
-**Solution**: Ensure `spring.session.store-type=jdbc` is configured and database is accessible.
-
-### IP validation blocks legitimate users
-
-**Solution**: Check proxy/load balancer X-Forwarded-For headers in `ClientIpResolver`.
-
-## License
-
-This project is intended for educational and demonstration purposes.
-
-## Contributors
-
-Development team at `home.securityrbacsession`
+> **Note on Spring Session:** Ensure Spring Session tables (`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`) are initialized via Spring Boot's automatic schema initializer (`spring.session.jdbc.initialize-schema=always` on first run) or via your database migration scripts.
 
 ---
 
-**Last Updated**: 2026-08-17
+## Project Directory Structure
+
+```text
+spring-security-rbac-sessions/
+├── src/
+│   ├── main/
+│   │   ├── java/home/securityrbacsession/
+│   │   │   ├── SecurityRbacSessionApplication.java
+│   │   │   │
+│   │   │   ├── config/                        # Security & Infrastructure Configurations
+│   │   │   │   ├── MethodSecurityConfig.java  # Method-level security & CustomPermissionEvaluator bean
+│   │   │   │   ├── PasswordEncoderConfig.java # BCryptPasswordEncoder setup
+│   │   │   │   └── SecurityConfig.java        # SecurityFilterChain, OAuth2, Session & CSRF config
+│   │   │   │
+│   │   │   ├── controller/                    # Inbound Web & API Controllers
+│   │   │   │   ├── CsrfController.java        # Dynamic CSRF Token Provider
+│   │   │   │   ├── LoginController.java       # Form login, dashboard & navigation routing
+│   │   │   │   ├── SessionDebugController.java# Diagnostic endpoints for session inspection
+│   │   │   │   └── TestController.java        # Secured REST endpoints
+│   │   │   │
+│   │   │   ├── repository/                    # Data Access Layer
+│   │   │   │   └── UserRepository.java        # Type-safe jOOQ queries for users & RBAC relations
+│   │   │   │
+│   │   │   ├── security/
+│   │   │   │   ├── evaluator/
+│   │   │   │   │   └── CustomPermissionEvaluator.java # Multi-tier RBAC & user permission resolver
+│   │   │   │   ├── filter/
+│   │   │   │   │   └── IpValidationFilter.java        # Anti-hijacking IP verification filter
+│   │   │   │   ├── oauth2/
+│   │   │   │   │   ├── CustomOAuth2User.java          # Serializable OAuth2 principal wrapper
+│   │   │   │   │   └── CustomOidcUser.java            # Serializable OIDC principal with ID token claims
+│   │   │   │   └── util/
+│   │   │   │       └── ClientIpResolver.java          # Proxy-aware client IP extractor
+│   │   │   │
+│   │   │   └── service/                       # Business & Security Services
+│   │   │       ├── CustomUserDetailsService.java      # Spring Security UserDetails adapter
+│   │   │       └── UserService.java                   # User registration & OAuth2 JIT provisioning
+│   │   │
+│   │   └── resources/
+│   │       ├── static/                        # CSS styles & client-side security JS (CSRF handler)
+│   │       ├── templates/                     # Thymeleaf UI Templates (login, dashboard)
+│   │       └── application-example.properties # Template configuration file
+│   └── test/
+│       └── java/home/securityrbacsession/
+└── pom.xml
+```
+
+---
+
+## Tech Stack & Tooling
+
+| Component | Technology | Description |
+| :--- | :--- | :--- |
+| **Language** | Java 17 | LTS release with modern language features |
+| **Framework** | Spring Boot 3.3.4 | Core framework runtime |
+| **Security** | Spring Security 6.x | RBAC, Method Security, OIDC / OAuth2 Client |
+| **Session Store** | Spring Session JDBC | Cluster-ready relational session persistence |
+| **Persistence** | jOOQ | Type-safe SQL builder & query executor |
+| **Database** | MariaDB / MySQL | Relational data store for users, permissions & sessions |
+| **Templating** | Thymeleaf | Server-side HTML rendering with automated CSRF protection |
+| **Password Hashing**| BCrypt | Adaptive key derivation password encoder |
+
+---
+
+## API & Endpoint Specification
+
+### Public Endpoints
+| HTTP Method | Path | Description | Access |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/` | Redirects to login view | Anonymous |
+| `GET` | `/login` | Custom login page (Form login + Google OAuth2 button) | Anonymous |
+| `GET` | `/login-error` | Login failure view with alert notifications | Anonymous |
+| `GET` | `/csrf` | Returns CSRF token metadata (`token`, `headerName`, `parameterName`) | Anonymous |
+
+### Protected Endpoints
+| HTTP Method | Path | Description | Access |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/dashboard` | User dashboard view | `Authenticated` |
+| `POST` | `/api/secure-data` | Secure JSON payload processing endpoint | `Authenticated + Valid CSRF` |
+| `GET` | `/debug/session` | Inspect active session metadata and attributes | `Authenticated` |
+| `GET` | `/debug/user` | Inspect current principal, authorities, and OIDC claims | `Authenticated` |
+
+---
+
+## Getting Started
+
+### Prerequisites
+- **JDK 17+**
+- **Maven 3.8+**
+- **MariaDB 10.5+** or **MySQL 8.0+**
+- **Google Cloud Console OAuth2 Credentials** (Client ID & Secret)
+
+### Database Setup
+Log into your database instance and run the schema script:
+```bash
+mariadb -u root -p < schema.sql
+```
+
+### Application Configuration
+1. Copy the example configuration:
+   ```bash
+   cp src/main/resources/application-example.properties src/main/resources/application.properties
+   ```
+2. Populate credentials in `src/main/resources/application.properties`:
+   ```properties
+   spring.datasource.url=jdbc:mariadb://localhost:3306/spring_db_dev
+   spring.datasource.username=spring_user
+   spring.datasource.password=YOUR_DB_PASSWORD
+   
+   # Google OAuth2 Credentials
+   spring.security.oauth2.client.registration.google.client-id=YOUR_GOOGLE_CLIENT_ID
+   spring.security.oauth2.client.registration.google.client-secret=YOUR_GOOGLE_CLIENT_SECRET
+   ```
+
+### Build and Run
+
+```bash
+# Build the project
+./mvnw clean package
+
+# Run the Spring Boot application
+./mvnw spring-boot:run
+```
+
+Access the application at `http://localhost:8080`.
+
+---
+
+## Production Readiness Checklist
+
+When deploying to a production environment:
+
+1. **Enforce HTTPS / TLS:** Configure SSL/TLS termination at your reverse proxy (e.g., NGINX, Cloudflare) and set `server.forward-headers-strategy=NATIVE` to ensure accurate client IP resolution in `ClientIpResolver`.
+2. **Restrict Actuator Endpoints:** Expose only needed endpoints (`health`, `info`) and bind them to an internal port:
+   ```properties
+   management.endpoints.web.exposure.include=health,info
+   ```
+3. **Session Schema Management:** Ensure `spring.session.jdbc.initialize-schema=never` in production and manage schema lifecycle with migration tools (Flyway / Liquibase).
+4. **Secure Secret Storage:** Externalize Google OAuth2 secrets and database credentials using environment variables or a secret store (Vault, AWS Secrets Manager).
+```
