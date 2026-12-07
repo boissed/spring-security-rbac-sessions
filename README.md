@@ -5,9 +5,10 @@
 [![Spring Security](https://img.shields.io/badge/Spring_Security-6.x-6DB33F?style=for-the-badge&logo=springsecurity&logoColor=white)](https://spring.io/projects/spring-security)
 [![jOOQ](https://img.shields.io/badge/jOOQ-Type_Safe_SQL-3D596D?style=for-the-badge)](https://www.jooq.org/)
 [![MariaDB](https://img.shields.io/badge/MariaDB-10.5+-003545?style=for-the-badge&logo=mariadb&logoColor=white)](https://mariadb.org/)
+[![H2 Database](https://img.shields.io/badge/H2-In_Memory_Testing-blue?style=for-the-badge)](https://www.h2database.com/)
 [![OAuth2 / OIDC](https://img.shields.io/badge/OAuth2_/_OIDC-Google_Identity-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://developers.google.com/identity)
 
-A production-grade reference architecture demonstrating advanced Spring Security patterns: dual-flow authentication (Form + Google OAuth2/OIDC) with automatic JIT user provisioning, distributed JDBC-backed session management with concurrent limits, active IP anti-hijacking validation, and fine-grained Role-Based Access Control (RBAC) with user permission overrides using type-safe **jOOQ** queries.
+A production-grade reference architecture demonstrating advanced Spring Security patterns: dual-flow authentication (Form + Google OAuth2/OIDC) with automatic Just-In-Time (JIT) user provisioning, distributed JDBC-backed session management with concurrent limits, active IP anti-hijacking validation, and fine-grained Role-Based Access Control (RBAC) with user permission overrides using type-safe **jOOQ** queries.
 
 ---
 
@@ -27,17 +28,19 @@ A production-grade reference architecture demonstrating advanced Spring Security
   - [Database Setup](#database-setup)
   - [Application Configuration](#application-configuration)
   - [Build and Run](#build-and-run)
+  - [Running the Test Suite](#running-the-test-suite)
 - [Production Readiness Checklist](#production-readiness-checklist)
 
 ---
 
 ## Key Technical Highlights
 
-- **Dual Authentication Strategy (Form & OIDC/OAuth2):** Unified security pipeline supporting local BCrypt-hashed credentials via `CustomUserDetailsService` and external Google OAuth2/OpenID Connect. Local user accounts and default role mappings (`ROLE_USER`, `ROLE_OAUTH2_USER`) are provisioned just-in-time upon social login.
+- **Dual Authentication Strategy (Form & OIDC/OAuth2):** Unified security pipeline supporting local BCrypt-hashed credentials via `CustomUserDetailsService` and external Google OAuth2/OpenID Connect. Local user accounts and default role mappings (`ROLE_USER`, `ROLE_OAUTH2_USER`) are provisioned Just-In-Time (JIT) upon first social login.
 - **Distributed Session Architecture:** Persistent, database-backed HTTP sessions managed via **Spring Session JDBC** (`SPRING_SESSION`), enabling seamless horizontal scaling, fault tolerance across server restarts, and strict concurrent session enforcement (max 2 active sessions per user).
 - **Anti-Session Hijacking with Proxy-Aware IP Binding:** Custom `IpValidationFilter` and `ClientIpResolver` inspect upstream headers (`X-Forwarded-For`, `X-Real-IP`, `Proxy-Client-IP`, `WL-Proxy-Client-IP`) to detect mid-session client IP mutations and immediately invalidate compromised sessions.
 - **Fine-Grained RBAC & Dynamic Permission Overrides:** Implements Spring Security's `PermissionEvaluator` via `CustomPermissionEvaluator`, using type-safe **jOOQ** queries to resolve both role-inherited permissions (`role_permissions`) and explicit user-level grants/overrides (`user_permissions`).
 - **Comprehensive CSRF & Security Headers:** Cookie-based CSRF protection (`CookieCsrfTokenRepository`), automatic AJAX token injection, strict Content Security Policy (CSP), and `X-Frame-Options: DENY` clickjacking mitigation.
+- **Isolated In-Memory Testing:** Pre-configured with **H2 Database** and `spring-security-test` for fast, isolated unit and integration testing without requiring external database dependencies during CI/CD.
 
 ---
 
@@ -175,7 +178,7 @@ CREATE TABLE user_permissions (
 );
 ```
 
-> **Note on Spring Session:** Ensure Spring Session tables (`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`) are initialized via Spring Boot's automatic schema initializer (`spring.session.jdbc.initialize-schema=always` on first run) or via your database migration scripts.
+> **Note on Spring Session:** Ensure Spring Session tables (`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`) are initialized via Spring Boot's automatic schema initializer (`spring.session.jdbc.initialize-schema=always` on first run) or via database migration scripts.
 
 ---
 
@@ -222,7 +225,7 @@ spring-security-rbac-sessions/
 │   │       ├── templates/                     # Thymeleaf UI Templates (login, dashboard)
 │   │       └── application-example.properties # Template configuration file
 │   └── test/
-│       └── java/home/securityrbacsession/
+│       └── java/home/securityrbacsession/     # Unit & Integration test suite (H2 / Spring Security Test)
 └── pom.xml
 ```
 
@@ -230,16 +233,18 @@ spring-security-rbac-sessions/
 
 ## Tech Stack & Tooling
 
-| Component | Technology | Description |
-| :--- | :--- | :--- |
-| **Language** | Java 17 | LTS release with modern language features |
-| **Framework** | Spring Boot 3.3.4 | Core framework runtime |
-| **Security** | Spring Security 6.x | RBAC, Method Security, OIDC / OAuth2 Client |
-| **Session Store** | Spring Session JDBC | Cluster-ready relational session persistence |
-| **Persistence** | jOOQ | Type-safe SQL builder & query executor |
-| **Database** | MariaDB / MySQL | Relational data store for users, permissions & sessions |
-| **Templating** | Thymeleaf | Server-side HTML rendering with automated CSRF protection |
-| **Password Hashing**| BCrypt | Adaptive key derivation password encoder |
+| Component | Technology | Version | Description |
+| :--- | :--- | :--- | :--- |
+| **Language** | Java | 17 (LTS) | Modern language runtime (Records, Pattern Matching) |
+| **Framework** | Spring Boot | 3.3.4 | Core enterprise runtime and autoconfiguration |
+| **Security Engine** | Spring Security | 6.x | RBAC, Method Security, OIDC / OAuth2 Client |
+| **Session Store** | Spring Session JDBC | 3.3.4 | Cluster-ready relational session persistence |
+| **Persistence** | jOOQ | 3.19.x | Type-safe SQL builder and execution engine |
+| **Production DB** | MariaDB | 10.5+ | Primary relational database (`mariadb-java-client:3.3.3`) |
+| **In-Memory Test DB** | H2 Database | 2.2.224 | Isolated in-memory database for automated tests |
+| **Templating** | Thymeleaf | 3.x | Server-side HTML rendering with automated CSRF |
+| **Password Hashing**| BCrypt | - | Adaptive key-derivation password encoder |
+| **Observability** | Spring Boot Actuator | 3.3.4 | Production health, beans, and session metrics |
 
 ---
 
@@ -304,6 +309,13 @@ mariadb -u root -p < schema.sql
 ```
 
 Access the application at `http://localhost:8080`.
+
+### Running the Test Suite
+
+Run the automated test suite using the embedded H2 database and Spring Security test harnesses:
+```bash
+./mvnw clean test
+```
 
 ---
 
