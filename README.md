@@ -27,7 +27,7 @@ A production-grade reference architecture demonstrating advanced Spring Security
   - [Prerequisites](#prerequisites)
   - [Database Setup](#database-setup)
   - [Application Configuration](#application-configuration)
-  - [Build and Run](#build-and-run)
+  - [Build and Run Workflows](#build-and-run-workflows)
   - [Running the Test Suite](#running-the-test-suite)
 - [Development & Debugging Tools](#development--debugging-tools)
 - [Production Readiness Checklist](#production-readiness-checklist)
@@ -331,21 +331,37 @@ mariadb -u root -p < schema.sql
    management.endpoint.health.show-details=always
    ```
 
-### Build and Run
+### Build and Run Workflows
 
-```bash
-# Build the project
-./mvnw clean package
+#### 1. In IntelliJ IDEA (Recommended)
+- **Run the Application:** Open the **Maven Tool Window** (`View` -> `Tool Windows` -> `Maven`), click the **Execute Maven Goal (m)** icon, and execute:
+  ```text
+  mvn spring-boot:run
+  ```
+- **Alternative (Spring Boot Run Configuration):** Open `SecurityRbacSessionApplication.java` and click the green **Run (▶)** gutter icon directly on the `main` method.
 
-# Run the Spring Boot application
-./mvnw spring-boot:run
-```
+#### 2. Via Maven CLI
+- **Compile and Package:**
+  ```bash
+  ./mvnw clean package
+  ```
+- **Run with Maven Plugin:**
+  ```bash
+  ./mvnw spring-boot:run
+  ```
+- **Run Packaged Executable JAR:**
+  ```bash
+  java -jar target/spring-security-rbac-sessions-0.0.1-SNAPSHOT.jar
+  ```
 
 Access the application at `http://localhost:8080`.
 
 ### Running the Test Suite
 
-Run the automated test suite using the embedded H2 database and Spring Security test harnesses:
+#### In IntelliJ IDEA
+Right-click `src/test/java` or any individual test class and select **Run 'Tests in 'spring-security-rbac-sessions''**.
+
+#### Via Maven CLI
 ```bash
 ./mvnw clean test
 ```
