@@ -1,30 +1,40 @@
-// Fetch CSRF token when the page loads
-document.addEventListener('DOMContentLoaded', function() {
-    fetchCsrfToken();
-});
+document.addEventListener('DOMContentLoaded', function () {
+    const btn = document.getElementById('btn-secure-request');
+    const responseContainer = document.getElementById('response-container');
 
-// Function to fetch CSRF token
-function fetchCsrfToken() {
-    fetch('/csrf')
-        .then(response => response.json())
-        .then(data => {
-            // Store token for later use
-            window.csrfToken = data.token;
-            window.csrfHeaderName = data.headerName;
-            
-            // Configure all fetch requests to include the token
-            const originalFetch = window.fetch;
-            window.fetch = function(url, options = {}) {
-                if (!options.headers) {
-                    options.headers = {};
-                }
-                
-                // Add CSRF header to all non-GET requests
-                if (!options.method || options.method.toUpperCase() !== 'GET') {
-                    options.headers[data.headerName] = data.token;
-                }
-                
-                return originalFetch(url, options);
-            };
+    if (btn) {
+        btn.addEventListener('click', function () {
+            const tokenMeta = document.querySelector('meta[name="_csrf"]');
+            const headerMeta = document.querySelector('meta[name="_csrf_header"]');
+
+            if (!tokenMeta || !headerMeta) {
+                responseContainer.textContent = 'Error: CSRF meta tags not found.';
+                return;
+            }
+
+            const token = tokenMeta.getAttribute('content');
+            const header = headerMeta.getAttribute('content');
+
+            fetch('/api/secure-data', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    [header]: token
+                },
+                body: JSON.stringify({ test: 'data' })
+            })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    responseContainer.textContent = JSON.stringify(data, null, 2);
+                })
+                .catch(error => {
+                    responseContainer.textContent = 'Error: ' + error.message;
+                });
         });
-}
+    }
+});
