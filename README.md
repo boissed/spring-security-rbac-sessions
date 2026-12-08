@@ -23,6 +23,7 @@ A production-grade reference architecture demonstrating advanced Spring Security
 - [Tech Stack & Tooling](#tech-stack--tooling)
 - [Authentication & Login Guide](#authentication--login-guide)
 - [API & Endpoint Specification](#api--endpoint-specification)
+- [CLI Testing & Curl Workflow](#cli-testing--curl-workflow)
 - [Getting Started](#getting-started)
   - [Prerequisites](#prerequisites)
   - [Database Setup](#database-setup)
@@ -287,6 +288,52 @@ Click the **"Login with Google"** button on the login screen:
 | `POST` | `/api/secure-data` | Secure JSON payload processing endpoint | `Authenticated + Valid CSRF` |
 | `GET` | `/debug/session` | Inspect active session metadata and attributes | `Authenticated` |
 | `GET` | `/debug/user` | Inspect current principal, authorities, and OIDC claims | `Authenticated` |
+
+---
+
+## CLI Testing & Curl Workflow
+
+Because CSRF protection and distributed JDBC session tracking are strictly enforced, interacting with the application via `curl` requires handling both the `XSRF-TOKEN` cookie and the `X-XSRF-TOKEN` header.
+
+`curl` automatically manages cookie persistence using:
+- **`-c cookies.txt` (Cookie Jar / Write):** Saves response cookies (`SESSION`, `XSRF-TOKEN`) to a local file.
+- **`-b cookies.txt` (Cookie Read / Send):** Reads stored cookies and attaches them to outbound requests.
+
+### Step 1: Obtain Initial CSRF Token & Cookie
+```bash
+curl -i http://localhost:8080/csrf -c cookies.txt
+```
+*Response returns JSON containing the `token` string and saves the initial `XSRF-TOKEN` cookie into `cookies.txt`.*
+
+### Step 2: Authenticate via Form Login
+Send the login credentials while passing the CSRF token in the `X-XSRF-TOKEN` header and referencing `cookies.txt`:
+```bash
+curl -i -X POST http://localhost:8080/login \
+  -H "X-XSRF-TOKEN: <CSRF_TOKEN_FROM_STEP_1>" \
+  -d "username=admin@example.com&password=password" \
+  -b cookies.txt -c cookies.txt
+```
+*Expected Result:* `HTTP/1.1 302 Found` with `Location: http://localhost:8080/dashboard` and a `Set-Cookie: SESSION=...` header indicating an active session in MariaDB.
+
+### Step 3: Access Protected Endpoints
+```bash
+# Access the HTML dashboard
+curl -i http://localhost:8080/dashboard -b cookies.txt
+
+# Inspect current principal, authorities, and session details in JSON
+curl -i http://localhost:8080/debug/user -b cookies.txt
+curl -i http://localhost:8080/debug/session -b cookies.txt
+```
+
+### Step 4: Make Secure State-Changing POST Requests
+When invoking secured API endpoints (`POST`, `PUT`, `DELETE`), pass the current CSRF token:
+```bash
+curl -i -X POST http://localhost:8080/api/secure-data \
+  -H "Content-Type: application/json" \
+  -H "X-XSRF-TOKEN: <CSRF_TOKEN_STRING>" \
+  -d '{"test": "data"}' \
+  -b cookies.txt
+```
 
 ---
 
