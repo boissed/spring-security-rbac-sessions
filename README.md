@@ -21,6 +21,7 @@ A production-grade reference architecture demonstrating advanced Spring Security
 - [Database Schema & RBAC Design](#database-schema--rbac-design)
 - [Project Directory Structure](#project-directory-structure)
 - [Tech Stack & Tooling](#tech-stack--tooling)
+- [Authentication & Login Guide](#authentication--login-guide)
 - [API & Endpoint Specification](#api--endpoint-specification)
 - [Getting Started](#getting-started)
   - [Prerequisites](#prerequisites)
@@ -246,6 +247,27 @@ spring-security-rbac-sessions/
 
 ---
 
+## Authentication & Login Guide
+
+Once the application is running, navigate to:  
+👉 **[http://localhost:8080](http://localhost:8080)** *(automatically redirects to `/login`)*
+
+You can authenticate using either of the two flows:
+
+### Option 1: Standard Form-Based Login
+Enter the email and password of any user seeded in your MariaDB `users` table:
+- **Email:** `admin@example.com` *(or any user email in your `users` table)*
+- **Password:** `password` *(or your BCrypt-hashed password)*
+
+### Option 2: Google OAuth2 / OpenID Connect (Single Sign-On)
+Click the **"Login with Google"** button on the login screen:
+1. You will be redirected to Google's authentication consent screen.
+2. Upon approval, Google redirects back to `{baseUrl}/login/oauth2/code/google`.
+3. **Just-In-Time (JIT) Provisioning:** If your Google email is not yet in the local database, `UserService.findOrCreateUser()` automatically inserts a new record into the `users` table with a secure random password and assigns default authorities (`ROLE_USER`, `ROLE_OAUTH2_USER`).
+4. You are immediately authenticated into the secure `/dashboard`.
+
+---
+
 ## API & Endpoint Specification
 
 > **Note on Anonymous Access:** In Spring Security, `Anonymous` endpoints (`permitAll()`) do not require user authentication credentials. Unauthenticated requests are assigned an `AnonymousAuthenticationToken` with `ROLE_ANONYMOUS`, allowing public pages, static assets, and pre-login CSRF token retrieval to pass securely through the security filter chain.
@@ -353,7 +375,7 @@ mariadb -u root -p < schema.sql
   java -jar target/spring-security-rbac-sessions-0.0.1-SNAPSHOT.jar
   ```
 
-Access the application at `http://localhost:8080`.
+Access the application at [http://localhost:8080](http://localhost:8080).
 
 ### Running the Test Suite
 
