@@ -29,6 +29,7 @@ A production-grade reference architecture demonstrating advanced Spring Security
   - [Application Configuration](#application-configuration)
   - [Build and Run](#build-and-run)
   - [Running the Test Suite](#running-the-test-suite)
+- [Development & Debugging Tools](#development--debugging-tools)
 - [Production Readiness Checklist](#production-readiness-checklist)
 
 ---
@@ -283,19 +284,51 @@ mariadb -u root -p < schema.sql
 ```
 
 ### Application Configuration
+
 1. Copy the example configuration:
    ```bash
    cp src/main/resources/application-example.properties src/main/resources/application.properties
    ```
-2. Populate credentials in `src/main/resources/application.properties`:
+
+2. Review and update `src/main/resources/application.properties`:
+
    ```properties
+   spring.application.name=spring-security-rbac-sessions
+
+   # Database Connection Properties
    spring.datasource.url=jdbc:mariadb://localhost:3306/spring_db_dev
    spring.datasource.username=spring_user
-   spring.datasource.password=YOUR_DB_PASSWORD
-   
-   # Google OAuth2 Credentials
-   spring.security.oauth2.client.registration.google.client-id=YOUR_GOOGLE_CLIENT_ID
-   spring.security.oauth2.client.registration.google.client-secret=YOUR_GOOGLE_CLIENT_SECRET
+   spring.datasource.password=YOUR_DB_PASSWORD_HERE
+   spring.datasource.driver-class-name=org.mariadb.jdbc.Driver
+
+   # Spring Session Properties
+   spring.session.store-type=jdbc
+   spring.session.jdbc.initialize-schema=never
+   spring.session.jdbc.table-name=SPRING_SESSION
+   spring.session.timeout=PT30M
+
+   # Google OAuth2 Configuration
+   spring.security.oauth2.client.registration.google.client-id=YOUR_GOOGLE_CLIENT_ID_HERE
+   spring.security.oauth2.client.registration.google.client-secret=YOUR_GOOGLE_CLIENT_SECRET_HERE
+   spring.security.oauth2.client.registration.google.scope[0]=openid
+   spring.security.oauth2.client.registration.google.scope[1]=profile
+   spring.security.oauth2.client.registration.google.scope[2]=email
+   spring.security.oauth2.client.registration.google.redirect-uri={baseUrl}/login/oauth2/code/{registrationId}
+   spring.security.oauth2.client.provider.google.authorization-uri=https://accounts.google.com/o/oauth2/auth
+   spring.security.oauth2.client.provider.google.token-uri=https://oauth2.googleapis.com/token
+   spring.security.oauth2.client.provider.google.user-info-uri=https://www.googleapis.com/oauth2/v3/userinfo
+   spring.security.oauth2.client.provider.google.user-name-attribute=sub
+
+   # Thymeleaf Configuration
+   spring.thymeleaf.prefix=classpath:/templates/
+   spring.thymeleaf.suffix=.html
+   spring.thymeleaf.mode=HTML
+   spring.thymeleaf.encoding=UTF-8
+   spring.thymeleaf.cache=false
+
+   # Actuator Endpoints (Development)
+   management.endpoints.web.exposure.include=*
+   management.endpoint.health.show-details=always
    ```
 
 ### Build and Run
@@ -319,6 +352,23 @@ Run the automated test suite using the embedded H2 database and Spring Security 
 
 ---
 
+## Development & Debugging Tools
+
+### Spring Security Filter Chain & Authentication Tracing
+
+To inspect the Spring Security filter chain execution and see granular authentication events during local development, enable debug logging in `application.properties`:
+
+```properties
+logging.level.org.springframework.security=DEBUG
+logging.level.org.springframework.security.web=DEBUG
+logging.level.org.springframework.security.authentication=DEBUG
+
+# Enable deep tracing for the FilterChainProxy
+logging.level.org.springframework.security.web.FilterChainProxy=TRACE
+```
+
+---
+
 ## Production Readiness Checklist
 
 When deploying to a production environment:
@@ -330,4 +380,5 @@ When deploying to a production environment:
    ```
 3. **Session Schema Management:** Ensure `spring.session.jdbc.initialize-schema=never` in production and manage schema lifecycle with migration tools (Flyway / Liquibase).
 4. **Secure Secret Storage:** Externalize Google OAuth2 secrets and database credentials using environment variables or a secret store (Vault, AWS Secrets Manager).
+5. **Adjust Logging Levels:** Ensure debug logging is turned off in production (`logging.level.org.springframework.security=WARN`).
 ```
