@@ -1,42 +1,59 @@
+
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
     <title>Dashboard</title>
-    <link rel="stylesheet" href="/css/styles.css">
+    <link rel="stylesheet" th:href="@{/css/styles.css}">
+    <!-- 1. Standard Spring Security CSRF Meta Tags -->
+    <meta name="_csrf" th:content="${_csrf.token}"/>
+    <meta name="_csrf_header" th:content="${_csrf.headerName}"/>
 </head>
 <body>
-    <div class="dashboard-container">
-        <h1>Welcome to Dashboard</h1>
-        <p>You are now logged in!</p>
-        
-        <!-- Logout form with CSRF protection -->
-        <form th:action="@{/logout}" method="post">
-            <!-- CSRF token is automatically included by Thymeleaf -->
-            <button type="submit" class="logout-button">Logout</button>
-        </form>
-        
-        <!-- Example of AJAX request with CSRF -->
-        <button onclick="makeSecureRequest()">Make Secure AJAX Request</button>
-        <div id="response-container"></div>
-    </div>
-    
-    <script src="/js/security.js"></script>
-    <script>
-        function makeSecureRequest() {
-            fetch('/api/secure-data', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                    // CSRF header is added automatically by our security.js
-                },
-                body: JSON.stringify({ test: 'data' })
+<div class="dashboard-container">
+    <h1>Welcome to Dashboard</h1>
+    <p>You are now logged in!</p>
+
+    <!-- Logout form with CSRF protection -->
+    <form th:action="@{/logout}" method="post">
+        <button type="submit" class="logout-button">Logout</button>
+    </form>
+
+    <!-- Example of AJAX request with CSRF -->
+    <button onclick="makeSecureRequest()">Make Secure AJAX Request</button>
+    <div id="response-container" style="white-space: pre-wrap; margin-top: 15px;"></div>
+</div>
+
+<script th:src="@{/js/security.js}"></script>
+<script>
+    function makeSecureRequest() {
+        // 2. Read token and header name from meta tags
+        const token = document.querySelector('meta[name="_csrf"]').getAttribute('content');
+        const header = document.querySelector('meta[name="_csrf_header"]').getAttribute('content');
+
+        // 3. Attach CSRF header to the POST request
+        fetch('/api/secure-data', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                [header]: token
+            },
+            body: JSON.stringify({ test: 'data' })
+        })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                return response.json();
             })
-            .then(response => response.json())
             .then(data => {
-                document.getElementById('response-container').textContent = 
+                document.getElementById('response-container').textContent =
                     JSON.stringify(data, null, 2);
+            })
+            .catch(error => {
+                document.getElementById('response-container').textContent =
+                    'Error: ' + error.message;
             });
-        }
-    </script>
+    }
+</script>
 </body>
 </html>
