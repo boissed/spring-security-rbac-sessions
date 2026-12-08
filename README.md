@@ -29,7 +29,7 @@ A production-grade reference architecture demonstrating advanced Spring Security
   - [Application Configuration](#application-configuration)
   - [Build and Run Workflows](#build-and-run-workflows)
   - [Running the Test Suite](#running-the-test-suite)
-- [Development & Debugging Tools](#development--debugging-tools)
+- [Development & Observability Tools](#development--observability-tools)
 - [Production Readiness Checklist](#production-readiness-checklist)
 
 ---
@@ -368,9 +368,23 @@ Right-click `src/test/java` or any individual test class and select **Run 'Tests
 
 ---
 
-## Development & Debugging Tools
+## Development & Observability Tools
 
-### Spring Security Filter Chain & Authentication Tracing
+### 1. Actuator Management Endpoints (Development)
+
+When running locally with `management.endpoints.web.exposure.include=*`, you can inspect application internals:
+
+| Endpoint | Description | Example URL |
+| :--- | :--- | :--- |
+| **Health** | Detailed status of application and database | [`http://localhost:8080/actuator/health`](http://localhost:8080/actuator/health) |
+| **Beans** | All loaded Spring beans in application context | [`http://localhost:8080/actuator/beans`](http://localhost:8080/actuator/beans) |
+| **Config Props** | Active `@ConfigurationProperties` and prefixes | [`http://localhost:8080/actuator/configprops`](http://localhost:8080/actuator/configprops) |
+| **Sessions (by User)** | Active JDBC sessions for a specific username | [`http://localhost:8080/actuator/sessions?username=admin@example.com`](http://localhost:8080/actuator/sessions?username=admin@example.com) |
+| **Session (by ID)** | Inspect attributes of a specific session ID | `http://localhost:8080/actuator/sessions/{sessionId}` |
+
+> **Note on `/actuator/sessions`:** The Spring Session Actuator endpoint requires a `username` query parameter to query user sessions or a path variable for a specific `sessionId`. Calling it without parameters returns HTTP 400.
+
+### 2. Spring Security Filter Chain & Authentication Tracing
 
 To inspect the Spring Security filter chain execution and see granular authentication events during local development, enable debug logging in `application.properties`:
 
