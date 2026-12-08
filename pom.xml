@@ -8,17 +8,17 @@
         <version>3.3.4</version>
         <relativePath/>
     </parent>
-    
+
     <groupId>home</groupId>
     <artifactId>spring-security-rbac-sessions</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>spring-security-rbac-sessions</name>
     <description>Spring Boot application with RBAC, OAuth2, JDBC session management, and JOOQ</description>
-    
+
     <properties>
         <java.version>17</java.version>
     </properties>
-    
+
     <dependencies>
         <!-- Core Dependencies -->
         <dependency>
@@ -33,26 +33,24 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-oauth2-client</artifactId>
         </dependency>
-        
+
         <!-- Session Management -->
         <dependency>
             <groupId>org.springframework.session</groupId>
             <artifactId>spring-session-jdbc</artifactId>
         </dependency>
-
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-jdbc</artifactId>
         </dependency>
 
-
-        <!-- using thymeleaf -->
+        <!-- Templating -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-thymeleaf</artifactId>
         </dependency>
-        
-        <!-- Database -->
+
+        <!-- Database & jOOQ -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-jooq</artifactId>
@@ -62,6 +60,12 @@
             <artifactId>mariadb-java-client</artifactId>
             <version>3.3.3</version>
             <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>home</groupId>
+            <artifactId>spring-jooq</artifactId>
+            <version>0.0.1-SNAPSHOT</version>
+            <scope>compile</scope>
         </dependency>
 
         <!-- Testing -->
@@ -75,19 +79,8 @@
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-data-jpa</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.h2database</groupId>
-            <artifactId>h2</artifactId>
-            <version>2.2.224</version>
-            <scope>test</scope>
-        </dependency>
-        
-        <!-- Development Tools -->
+
+        <!-- Development & Observability Tools -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-devtools</artifactId>
@@ -97,12 +90,6 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>home</groupId>
-            <artifactId>spring-jooq</artifactId>
-            <version>0.0.1-SNAPSHOT</version>
-            <scope>compile</scope>
         </dependency>
     </dependencies>
 

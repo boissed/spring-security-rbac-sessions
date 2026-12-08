@@ -5,7 +5,6 @@
 [![Spring Security](https://img.shields.io/badge/Spring_Security-6.x-6DB33F?style=for-the-badge&logo=springsecurity&logoColor=white)](https://spring.io/projects/spring-security)
 [![jOOQ](https://img.shields.io/badge/jOOQ-Type_Safe_SQL-3D596D?style=for-the-badge)](https://www.jooq.org/)
 [![MariaDB](https://img.shields.io/badge/MariaDB-10.5+-003545?style=for-the-badge&logo=mariadb&logoColor=white)](https://mariadb.org/)
-[![H2 Database](https://img.shields.io/badge/H2-In_Memory_Testing-blue?style=for-the-badge)](https://www.h2database.com/)
 [![OAuth2 / OIDC](https://img.shields.io/badge/OAuth2_/_OIDC-Google_Identity-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://developers.google.com/identity)
 
 A production-grade reference architecture demonstrating advanced Spring Security patterns: dual-flow authentication (Form + Google OAuth2/OIDC) with automatic Just-In-Time (JIT) user provisioning, distributed JDBC-backed session management with concurrent limits, active IP anti-hijacking validation, and fine-grained Role-Based Access Control (RBAC) with user permission overrides using type-safe **jOOQ** queries.
@@ -41,7 +40,6 @@ A production-grade reference architecture demonstrating advanced Spring Security
 - **Anti-Session Hijacking with Proxy-Aware IP Binding:** Custom `IpValidationFilter` and `ClientIpResolver` inspect upstream headers (`X-Forwarded-For`, `X-Real-IP`, `Proxy-Client-IP`, `WL-Proxy-Client-IP`) to detect mid-session client IP mutations and immediately invalidate compromised sessions.
 - **Fine-Grained RBAC & Dynamic Permission Overrides:** Implements Spring Security's `PermissionEvaluator` via `CustomPermissionEvaluator`, using type-safe **jOOQ** queries to resolve both role-inherited permissions (`role_permissions`) and explicit user-level grants/overrides (`user_permissions`).
 - **Comprehensive CSRF & Security Headers:** Cookie-based CSRF protection (`CookieCsrfTokenRepository`), automatic AJAX token injection, strict Content Security Policy (CSP), and `X-Frame-Options: DENY` clickjacking mitigation.
-- **Isolated In-Memory Testing:** Pre-configured with **H2 Database** and `spring-security-test` for fast, isolated unit and integration testing without requiring external database dependencies during CI/CD.
 
 ---
 
@@ -226,7 +224,7 @@ spring-security-rbac-sessions/
 │   │       ├── templates/                     # Thymeleaf UI Templates (login, dashboard)
 │   │       └── application-example.properties # Template configuration file
 │   └── test/
-│       └── java/home/securityrbacsession/     # Unit & Integration test suite (H2 / Spring Security Test)
+│       └── java/home/securityrbacsession/     # Context load test
 └── pom.xml
 ```
 
@@ -242,7 +240,6 @@ spring-security-rbac-sessions/
 | **Session Store** | Spring Session JDBC | 3.3.4 | Cluster-ready relational session persistence |
 | **Persistence** | jOOQ | 3.19.x | Type-safe SQL builder and execution engine |
 | **Production DB** | MariaDB | 10.5+ | Primary relational database (`mariadb-java-client:3.3.3`) |
-| **In-Memory Test DB** | H2 Database | 2.2.224 | Isolated in-memory database for automated tests |
 | **Templating** | Thymeleaf | 3.x | Server-side HTML rendering with automated CSRF |
 | **Password Hashing**| BCrypt | - | Adaptive key-derivation password encoder |
 | **Observability** | Spring Boot Actuator | 3.3.4 | Production health, beans, and session metrics |
@@ -361,7 +358,7 @@ Access the application at `http://localhost:8080`.
 ### Running the Test Suite
 
 #### In IntelliJ IDEA
-Right-click `src/test/java` or any individual test class and select **Run 'Tests in 'spring-security-rbac-sessions''**.
+Right-click `src/test/java` or `SecurityRbacSessionApplicationTests.java` and select **Run 'SecurityRbacSessionApplicationTests'**.
 
 #### Via Maven CLI
 ```bash
