@@ -251,13 +251,15 @@ spring-security-rbac-sessions/
 
 ## API & Endpoint Specification
 
-### Public Endpoints
+> **Note on Anonymous Access:** In Spring Security, `Anonymous` endpoints (`permitAll()`) do not require user authentication credentials. Unauthenticated requests are assigned an `AnonymousAuthenticationToken` with `ROLE_ANONYMOUS`, allowing public pages, static assets, and pre-login CSRF token retrieval to pass securely through the security filter chain.
+
+### Public Endpoints (Anonymous)
 | HTTP Method | Path | Description | Access |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/` | Redirects to login view | Anonymous |
-| `GET` | `/login` | Custom login page (Form login + Google OAuth2 button) | Anonymous |
-| `GET` | `/login-error` | Login failure view with alert notifications | Anonymous |
-| `GET` | `/csrf` | Returns CSRF token metadata (`token`, `headerName`, `parameterName`) | Anonymous |
+| `GET` | `/` | Redirects root to login view | Anonymous (`permitAll`) |
+| `GET` | `/login` | Custom login page (Form login + Google OAuth2 button) | Anonymous (`permitAll`) |
+| `GET` | `/login-error` | Login failure view with alert notifications | Anonymous (`permitAll`) |
+| `GET` | `/csrf` | Returns CSRF token metadata (`token`, `headerName`, `parameterName`) | Anonymous (`permitAll`) |
 
 ### Protected Endpoints
 | HTTP Method | Path | Description | Access |
