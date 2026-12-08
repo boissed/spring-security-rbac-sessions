@@ -18,9 +18,10 @@ A production-grade reference architecture demonstrating advanced Spring Security
   - [1. Dual Authentication & User Sync Flow](#1-dual-authentication--user-sync-flow)
   - [2. IP Validation & Session Hijacking Defense](#2-ip-validation--session-hijacking-defense)
   - [3. Hierarchical Permission Evaluation](#3-hierarchical-permission-evaluation)
-- [CSRF Protection Architecture & AJAX Security](#csrf-protection-architecture--ajax-security)
+- [CSRF & CORS Security Architecture](#csrf--cors-security-architecture)
   - [Thymeleaf Meta Tags vs. Dynamic /csrf Endpoint](#thymeleaf-meta-tags-vs-dynamic-csrf-endpoint)
   - [Content Security Policy (CSP) & External Script Binding](#content-security-policy-csp--external-script-binding)
+  - [CORS & Same-Origin Strategy](#cors--same-origin-strategy)
 - [Database Schema & RBAC Design](#database-schema--rbac-design)
 - [Project Directory Structure](#project-directory-structure)
 - [Tech Stack & Tooling](#tech-stack--tooling)
@@ -124,7 +125,9 @@ Method Invocation ──> CustomPermissionEvaluator.hasPermission()
 
 ---
 
-## CSRF Protection Architecture & AJAX Security
+## CSRF & CORS Security Architecture
+
+### Thymeleaf Meta Tags vs. Dynamic `/csrf` Endpoint
 
 Spring Security enforces state-changing protection (`POST`, `PUT`, `DELETE`) via `CookieCsrfTokenRepository`. Because modern versions of Spring Security set `HttpOnly` on the `XSRF-TOKEN` cookie by default to prevent XSS exfiltration, client-side JavaScript cannot read the token directly from `document.cookie`.
 
@@ -142,8 +145,6 @@ This project implements two distinct token distribution patterns:
 │ • Transport: <meta name="_csrf" ... />    │ • Transport: JSON payload                  │
 └───────────────────────────────────────────┴────────────────────────────────────────────┘
 ```
-
-### Thymeleaf Meta Tags vs. Dynamic `/csrf` Endpoint
 
 1. **Dashboard UI Flow (`dashboard.html` & `security.js`):**
    - When Thymeleaf renders `dashboard.html`, it embeds the active token into standard HTML meta tags:
@@ -175,7 +176,7 @@ This project implements two distinct token distribution patterns:
      ```
 
 2. **REST / CLI Flow (`CsrfController` at `/csrf`):**
-   - Non-browser clients or Single-Page Applications (SPA) that do not use server-side template rendering request the token on demand via `GET /csrf`:
+   - Non-browser clients or Single-Page Applications (SPA) request the token on demand via `GET /csrf`:
      ```json
      {
        "parameterName": "_csrf",
@@ -194,6 +195,17 @@ The application enforces a strict Content Security Policy in `SecurityConfig`:
 ```
 
 Because `script-src 'self'` **blocks inline scripts and inline `onclick="..."` event handlers**, all JavaScript logic is externalized into `src/main/resources/static/js/security.js` and bound using non-intrusive event listeners (`btn.addEventListener('click', ...)`).
+
+### CORS & Same-Origin Strategy
+
+In this application, Thymeleaf templates, static assets, and Spring Boot REST controllers are co-located on the same domain and port (`http://localhost:8080`).
+
+Because all requests originate from the same origin, cross-origin browser restrictions (CORS preflight checks) do not block traffic. However, `SecurityConfig` includes an explicit, defensive `CorsConfigurationSource` bean configured with:
+- **Allowed Origins:** `http://localhost:8080` (Strict same-origin restriction)
+- **Allowed Methods:** `GET`, `POST`, `PUT`, `DELETE`
+- **Credentials Allowed:** `true` (Enables secure transmission of `SESSION` and `XSRF-TOKEN` cookies)
+
+If the architecture is later decoupled (e.g., a React or Angular frontend hosted on a separate port or domain), this centralized CORS bean can be updated with the external origin without modifying individual controller annotations.
 
 ---
 
