@@ -18,6 +18,9 @@ A production-grade reference architecture demonstrating advanced Spring Security
   - [1. Dual Authentication & User Sync Flow](#1-dual-authentication--user-sync-flow)
   - [2. IP Validation & Session Hijacking Defense](#2-ip-validation--session-hijacking-defense)
   - [3. Hierarchical Permission Evaluation](#3-hierarchical-permission-evaluation)
+- [CSRF Protection Architecture & AJAX Security](#csrf-protection-architecture--ajax-security)
+  - [Thymeleaf Meta Tags vs. Dynamic /csrf Endpoint](#thymeleaf-meta-tags-vs-dynamic-csrf-endpoint)
+  - [Content Security Policy (CSP) & External Script Binding](#content-security-policy-csp--external-script-binding)
 - [Database Schema & RBAC Design](#database-schema--rbac-design)
 - [Project Directory Structure](#project-directory-structure)
 - [Tech Stack & Tooling](#tech-stack--tooling)
@@ -121,6 +124,79 @@ Method Invocation ──> CustomPermissionEvaluator.hasPermission()
 
 ---
 
+## CSRF Protection Architecture & AJAX Security
+
+Spring Security enforces state-changing protection (`POST`, `PUT`, `DELETE`) via `CookieCsrfTokenRepository`. Because modern versions of Spring Security set `HttpOnly` on the `XSRF-TOKEN` cookie by default to prevent XSS exfiltration, client-side JavaScript cannot read the token directly from `document.cookie`.
+
+This project implements two distinct token distribution patterns:
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                               CSRF TOKEN DISTRIBUTION                                 │
+├───────────────────────────────────────────┬────────────────────────────────────────────┤
+│ Pattern A: In-Page Thymeleaf Meta Tags    │ Pattern B: REST Endpoint (/csrf)           │
+├───────────────────────────────────────────┼────────────────────────────────────────────┤
+│ • Used by: Server-rendered dashboard UI   │ • Used by: REST clients, SPAs, curl, CLI  │
+│ • Mechanism: Injected at HTML render time │ • Mechanism: Explicit GET /csrf HTTP call  │
+│ • Latency: 0ms (no extra HTTP request)    │ • Latency: Requires 1 HTTP network trip    │
+│ • Transport: <meta name="_csrf" ... />    │ • Transport: JSON payload                  │
+└───────────────────────────────────────────┴────────────────────────────────────────────┘
+```
+
+### Thymeleaf Meta Tags vs. Dynamic `/csrf` Endpoint
+
+1. **Dashboard UI Flow (`dashboard.html` & `security.js`):**
+   - When Thymeleaf renders `dashboard.html`, it embeds the active token into standard HTML meta tags:
+     ```html
+     <meta name="_csrf" th:content="${_csrf.token}"/>
+     <meta name="_csrf_header" th:content="${_csrf.headerName}"/>
+     ```
+   - When the user clicks **"Make Secure AJAX Request"**, `security.js` reads the meta tags and attaches the header:
+     ```javascript
+     const token = document.querySelector('meta[name="_csrf"]').getAttribute('content');
+     const header = document.querySelector('meta[name="_csrf_header"]').getAttribute('content');
+
+     fetch('/api/secure-data', {
+         method: 'POST',
+         headers: {
+             'Content-Type': 'application/json',
+             [header]: token
+         },
+         body: JSON.stringify({ test: 'data' })
+     });
+     ```
+   - `TestController` verifies the token and responds with:
+     ```json
+     {
+       "message": "CSRF protection worked!",
+       "received": { "test": "data" },
+       "timestamp": 1796707689462
+     }
+     ```
+
+2. **REST / CLI Flow (`CsrfController` at `/csrf`):**
+   - Non-browser clients or Single-Page Applications (SPA) that do not use server-side template rendering request the token on demand via `GET /csrf`:
+     ```json
+     {
+       "parameterName": "_csrf",
+       "token": "srGcUut0VhbX6-l8CDiRkbn5OGgp0TN...",
+       "headerName": "X-XSRF-TOKEN"
+     }
+     ```
+   - The client extracts the `token` and sends it back in the `X-XSRF-TOKEN` header on state-changing API requests.
+
+### Content Security Policy (CSP) & External Script Binding
+
+The application enforces a strict Content Security Policy in `SecurityConfig`:
+```java
+.contentSecurityPolicy(csp -> csp
+    .policyDirectives("default-src 'self'; script-src 'self' https://trusted-cdn.com"))
+```
+
+Because `script-src 'self'` **blocks inline scripts and inline `onclick="..."` event handlers**, all JavaScript logic is externalized into `src/main/resources/static/js/security.js` and bound using non-intrusive event listeners (`btn.addEventListener('click', ...)`).
+
+---
+
 ## Database Schema & RBAC Design
 
 The RBAC domain model is implemented in relational SQL and queried with type-safety using jOOQ:
@@ -195,13 +271,13 @@ spring-security-rbac-sessions/
 │   │   │   ├── config/                        # Security & Infrastructure Configurations
 │   │   │   │   ├── MethodSecurityConfig.java  # Method-level security & CustomPermissionEvaluator bean
 │   │   │   │   ├── PasswordEncoderConfig.java # BCryptPasswordEncoder setup
-│   │   │   │   └── SecurityConfig.java        # SecurityFilterChain, OAuth2, Session & CSRF config
+│   │   │   │   └── SecurityConfig.java        # SecurityFilterChain, OAuth2, Session, CSP & CSRF
 │   │   │   │
 │   │   │   ├── controller/                    # Inbound Web & API Controllers
-│   │   │   │   ├── CsrfController.java        # Dynamic CSRF Token Provider
+│   │   │   │   ├── CsrfController.java        # Dynamic CSRF Token Provider for REST/CLI
 │   │   │   │   ├── LoginController.java       # Form login, dashboard & navigation routing
 │   │   │   │   ├── SessionDebugController.java# Diagnostic endpoints for session inspection
-│   │   │   │   └── TestController.java        # Secured REST endpoints
+│   │   │   │   └── TestController.java        # Secured REST endpoints (/api/secure-data)
 │   │   │   │
 │   │   │   ├── repository/                    # Data Access Layer
 │   │   │   │   └── UserRepository.java        # Type-safe jOOQ queries for users & RBAC relations
@@ -222,8 +298,10 @@ spring-security-rbac-sessions/
 │   │   │       └── UserService.java                   # User registration & OAuth2 JIT provisioning
 │   │   │
 │   │   └── resources/
-│   │       ├── static/                        # CSS styles & client-side security JS (CSRF handler)
-│   │       ├── templates/                     # Thymeleaf UI Templates (login, dashboard)
+│   │       ├── static/
+│   │       │   ├── css/styles.css             # UI styling
+│   │       │   └── js/security.js             # CSP-compliant AJAX event handler with CSRF header injection
+│   │       ├── templates/                     # Thymeleaf UI Templates (login.html, dashboard.html)
 │   │       └── application-example.properties # Template configuration file
 │   └── test/
 │       └── java/home/securityrbacsession/     # Context load test
