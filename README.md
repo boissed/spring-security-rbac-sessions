@@ -569,4 +569,6 @@ When deploying to a production environment:
 3. **Session Schema Management:** Ensure `spring.session.jdbc.initialize-schema=never` in production and manage schema lifecycle with migration tools (Flyway / Liquibase).
 4. **Secure Secret Storage:** Externalize Google OAuth2 secrets and database credentials using environment variables or a secret store (Vault, AWS Secrets Manager).
 5. **Adjust Logging Levels:** Ensure debug logging is turned off in production (`logging.level.org.springframework.security=WARN`).
-```
+
+---
+*Authored and maintained by Denis Boissé (2026).*
