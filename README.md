@@ -211,14 +211,18 @@ If the architecture is later decoupled (e.g., a React or Angular frontend hosted
 
 ## Database Schema & RBAC Design
 
-The RBAC domain model is implemented in relational SQL and queried with type-safety using jOOQ:
+The complete schema and seed data are stored in **`src/main/resources/db/schema.sql`**, containing both the table definitions (DDL) and sample accounts (DML) for out-of-the-box testing:
 
 ```sql
-CREATE DATABASE spring_db_dev;
+CREATE DATABASE IF NOT EXISTS spring_db_dev;
 USE spring_db_dev;
 
+-- ============================================================
+-- 1. Table Definitions (DDL)
+-- ============================================================
+
 -- Users Table
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(50) UNIQUE NOT NULL,
     email VARCHAR(100) UNIQUE NOT NULL,
@@ -226,14 +230,14 @@ CREATE TABLE users (
     active TINYINT(1) DEFAULT 1
 );
 
--- Roles Table (e.g., ROLE_USER, ROLE_ADMIN, ROLE_OAUTH2_USER)
-CREATE TABLE roles (
+-- Roles Table
+CREATE TABLE IF NOT EXISTS roles (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(50) UNIQUE NOT NULL
 );
 
 -- User-Role Mapping (Many-to-Many)
-CREATE TABLE user_roles (
+CREATE TABLE IF NOT EXISTS user_roles (
     user_id INT NOT NULL,
     role_id INT NOT NULL,
     PRIMARY KEY (user_id, role_id),
@@ -241,14 +245,14 @@ CREATE TABLE user_roles (
     FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE
 );
 
--- Fine-grained Permissions (e.g., USER_READ, REPORT_EXPORT, DOCUMENT_WRITE)
-CREATE TABLE permissions (
+-- Permissions Table
+CREATE TABLE IF NOT EXISTS permissions (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) UNIQUE NOT NULL
 );
 
 -- Role-Permission Mapping
-CREATE TABLE role_permissions (
+CREATE TABLE IF NOT EXISTS role_permissions (
     role_id INT NOT NULL,
     permission_id INT NOT NULL,
     PRIMARY KEY (role_id, permission_id),
@@ -256,8 +260,8 @@ CREATE TABLE role_permissions (
     FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE
 );
 
--- User-Specific Permission Overrides (Enables explicit user grants)
-CREATE TABLE user_permissions (
+-- User-Specific Permission Overrides
+CREATE TABLE IF NOT EXISTS user_permissions (
     user_id INT NOT NULL,
     permission_id INT NOT NULL,
     granted BOOLEAN DEFAULT TRUE,
@@ -265,6 +269,45 @@ CREATE TABLE user_permissions (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE
 );
+
+-- ============================================================
+-- 2. Sample Data Seeding (DML)
+-- ============================================================
+
+-- Base Roles
+INSERT IGNORE INTO roles (id, name) VALUES 
+(1, 'ROLE_USER'),
+(2, 'ROLE_ADMIN'),
+(3, 'ROLE_OAUTH2_USER');
+
+-- Fine-grained Permissions
+INSERT IGNORE INTO permissions (id, name) VALUES 
+(1, 'DOCUMENT_READ'),
+(2, 'DOCUMENT_WRITE'),
+(3, 'USER_READ'),
+(4, 'REPORT_EXPORT');
+
+-- Role-Permission Mappings
+INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES 
+(1, 1),
+(2, 1),
+(2, 2),
+(2, 3),
+(2, 4);
+
+-- Seed Users (Password: 'password' | BCrypt hash: $2a$10$dXJ3SW6G7P50lGmMkkmwe.20cQQubK3.HZWzG3YB1tlRy.fqvM/BG)
+INSERT IGNORE INTO users (id, username, email, password, active) VALUES 
+(1, 'admin', 'admin@example.com', '$2a$10$dXJ3SW6G7P50lGmMkkmwe.20cQQubK3.HZWzG3YB1tlRy.fqvM/BG', 1),
+(2, 'testuser', 'user@example.com', '$2a$10$dXJ3SW6G7P50lGmMkkmwe.20cQQubK3.HZWzG3YB1tlRy.fqvM/BG', 1);
+
+-- User-Role Assignments
+INSERT IGNORE INTO user_roles (user_id, role_id) VALUES 
+(1, 2), -- admin -> ROLE_ADMIN
+(2, 1); -- testuser -> ROLE_USER
+
+-- User Permission Overrides
+INSERT IGNORE INTO user_permissions (user_id, permission_id, granted) VALUES 
+(2, 4, 1); -- user@example.com explicitly granted REPORT_EXPORT
 ```
 
 > **Note on Spring Session:** Ensure Spring Session tables (`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`) are initialized via Spring Boot's automatic schema initializer (`spring.session.jdbc.initialize-schema=always` on first run) or via database migration scripts.
@@ -310,6 +353,8 @@ spring-security-rbac-sessions/
 │   │   │       └── UserService.java                   # User registration & OAuth2 JIT provisioning
 │   │   │
 │   │   └── resources/
+│   │       ├── db/
+│   │       │   └── schema.sql                 # MariaDB DDL definitions & baseline seed data
 │   │       ├── static/
 │   │       │   ├── css/styles.css             # UI styling
 │   │       │   └── js/security.js             # CSP-compliant AJAX event handler with CSRF header injection
@@ -341,14 +386,14 @@ spring-security-rbac-sessions/
 ## Authentication & Login Guide
 
 Once the application is running, navigate to:  
-👉 **[http://localhost:8080](http://localhost:8080)** *(automatically redirects to `/login`)*
+ **[http://localhost:8080](http://localhost:8080)** *(automatically redirects to `/login`)*
 
 You can authenticate using either of the two flows:
 
 ### Option 1: Standard Form-Based Login
-Enter the email and password of any user seeded in your MariaDB `users` table:
-- **Email:** `admin@example.com` *(or any user email in your `users` table)*
-- **Password:** `password` *(or your BCrypt-hashed password)*
+Enter the email and password of any user seeded in your MariaDB `users` table (from `schema.sql`):
+- **Email:** `admin@example.com` *(or `user@example.com`)*
+- **Password:** `password`
 
 ### Option 2: Google OAuth2 / OpenID Connect (Single Sign-On)
 Click the **"Login with Google"** button on the login screen:
@@ -436,9 +481,9 @@ curl -i -X POST http://localhost:8080/api/secure-data \
 - **Google Cloud Console OAuth2 Credentials** (Client ID & Secret)
 
 ### Database Setup
-Log into your database instance and run the schema script:
+Execute the unified schema initialization script (which sets up all DDL tables and seeds default roles, permissions, and test accounts):
 ```bash
-mariadb -u root -p < schema.sql
+mariadb -u root -p < src/main/resources/db/schema.sql
 ```
 
 ### Application Configuration
